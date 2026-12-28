@@ -1,4 +1,7 @@
-"""Rebuild index.html from the JSON-LD in each <recipe>/index.html. Run: python3 build_index.py"""
+"""Rebuild index.html and the navigation on every recipe page from each page's JSON-LD.
+
+Run: python3 build_index.py
+"""
 import html
 import json
 import re
@@ -52,6 +55,7 @@ p{margin:4px 0 0}[hidden]{display:none}
     }
     count.textContent = shown ? shown + (shown === 1 ? ' recipe' : ' recipes') : 'No recipes match. Try fewer words.';
   };
+  q.value = new URLSearchParams(location.search).get('q') || '';
   q.addEventListener('input', search);
   addEventListener('pageshow', search);
   search();
@@ -77,6 +81,40 @@ def card(page):
     )
 
 
-cards = sorted(card(p) for p in ROOT.glob("*/index.html"))
-(ROOT / "index.html").write_text(TEMPLATE.replace("%s", "\n".join(c for _, c in cards)), encoding="utf-8")
-print(f"{len(cards)} recipes indexed")
+def fill(text, marker, content):
+    pattern = f"<!-- {marker} -->.*?<!-- /{marker} -->"
+    text, n = re.subn(pattern, lambda _: f"<!-- {marker} -->{content}<!-- /{marker} -->", text, flags=re.S)
+    if n != 1:
+        raise SystemExit(f"expected one {marker} marker, found {n}")
+    return text
+
+
+def add_navigation(pages):
+    """pages is a sorted list of (name, path). Previous and next wrap around."""
+    for i, (_, page) in enumerate(pages):
+        text = page.read_text(encoding="utf-8")
+        sections = "".join(
+            f'<a href="#{s}">{s.capitalize()}</a>' for s in ("ingredients", "steps", "nutrition") if f'id="{s}"' in text
+        )
+        bar = f'<nav class="bar" aria-label="Site"><div><a href="../">All recipes</a>{sections}</div></nav>'
+        neighbors = []
+        if len(pages) > 2:
+            neighbors.append(("Previous recipe", pages[i - 1]))
+        if len(pages) > 1:
+            neighbors.append(("Next recipe", pages[(i + 1) % len(pages)]))
+        links = "".join(
+            f'<a href="../{p.parent.name}/"><span>{label}</span>{html.escape(name)}</a>' for label, (name, p) in neighbors
+        )
+        more = (
+            '<footer class="more"><div>'
+            + (f'<nav aria-label="More recipes">{links}</nav>' if links else "")
+            + '<form action="../" role="search"><label for="find">Find another recipe</label>'
+            '<div><input id="find" name="q" type="search" placeholder="Name or ingredient"><button>Search</button></div></form></div></footer>'
+        )
+        page.write_text(fill(fill(text, "bar", bar), "more", more), encoding="utf-8")
+
+
+entries = sorted((*card(p), p) for p in ROOT.glob("*/index.html"))
+(ROOT / "index.html").write_text(TEMPLATE.replace("%s", "\n".join(c for _, c, _ in entries)), encoding="utf-8")
+add_navigation([(name, p) for name, _, p in entries])
+print(f"{len(entries)} recipes indexed")

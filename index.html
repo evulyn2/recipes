@@ -45,6 +45,7 @@ p{margin:4px 0 0}[hidden]{display:none}
     }
     count.textContent = shown ? shown + (shown === 1 ? ' recipe' : ' recipes') : 'No recipes match. Try fewer words.';
   };
+  q.value = new URLSearchParams(location.search).get('q') || '';
   q.addEventListener('input', search);
   addEventListener('pageshow', search);
   search();

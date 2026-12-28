@@ -1,0 +1,19 @@
+html{scroll-padding-top:64px}
+.bar{position:sticky;top:0;z-index:1;background:var(--ink);color:var(--bg)}
+.bar div{max-width:1160px;margin:auto;padding:0 max(calc(5vw - 10px),6px);display:flex;flex-wrap:wrap}
+.bar a{display:flex;align-items:center;min-height:48px;padding:0 10px;color:inherit;font-weight:600;font-size:16px;text-decoration:none}
+.bar a:first-child{margin-right:auto}
+.bar a:hover,.more a:hover{text-decoration:underline}
+.bar a:focus-visible{outline:3px solid var(--bg);outline-offset:-5px}
+.more{background:var(--hero)}
+.more>div{max-width:1160px;margin:auto;padding:clamp(24px,4vw,44px) max(5vw,16px)}
+.more nav{display:flex;flex-wrap:wrap;gap:20px 48px;margin-bottom:28px}
+.more nav a{flex:1 1 240px;color:inherit;font-weight:600;font-size:20px;line-height:1.25;text-decoration:none}
+.more nav a:last-child:not(:first-child){text-align:right}
+.more nav span{display:block;font-weight:400;font-size:16px;margin-bottom:4px}
+.more label{display:block;margin-bottom:6px;font-weight:600}
+.more form div{display:flex;gap:10px;max-width:560px}
+.more input{flex:1;min-width:0;min-height:48px;padding:0 16px;border:2px solid var(--ink);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+.more button{margin:0;min-height:48px}
+.more a:focus-visible,.more input:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media(max-width:400px){.bar a{padding:0 7px;font-size:15px}}
