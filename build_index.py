@@ -5,6 +5,7 @@ Run: python3 build_index.py
 import html
 import json
 import re
+from urllib.parse import quote_plus
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -17,7 +18,7 @@ TEMPLATE = """<!DOCTYPE html>
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Figtree,system-ui,sans-serif}
 header{background:var(--hero)}
-header div,main{max-width:1160px;margin:auto;padding:clamp(24px,4vw,44px) max(5vw,16px)}
+header>div,main{max-width:1160px;margin:auto;padding:clamp(24px,4vw,44px) max(5vw,16px)}
 h1,h2{font-family:Gabarito,system-ui,sans-serif;line-height:1.1;margin:0}
 h1{font-size:clamp(36px,5vw,52px)}h2{font-size:23px;margin-top:12px}
 label{display:block;margin:18px 0 6px;font-weight:600}
@@ -26,38 +27,64 @@ input:focus-visible,a:focus-visible{outline:3px solid var(--ink);outline-offset:
 ul{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:32px 24px}
 li a{display:block;color:inherit;text-decoration:none;border-radius:14px}li a:hover h2{text-decoration:underline}
 img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:14px}
-p{margin:4px 0 0}[hidden]{display:none}
+p{margin:4px 0 0}
+.group{display:flex;align-items:center;margin-top:6px}label+input{margin-bottom:10px}.group b{flex:0 0 72px;font-weight:600}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:4px}@media(min-width:700px){.chips{flex-wrap:wrap}}
+button{flex:none;min-height:44px;padding:0 14px;border:2px solid var(--ink);border-radius:22px;background:none;color:var(--ink);font:600 16px Figtree,system-ui,sans-serif;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
+#clear{margin-top:12px;border-radius:10px}
+[hidden]{display:none}
 </style></head>
 <body><header><div><h1>Dinner recipes</h1>
 <label for="q">Search by name or ingredient</label>
-<input id="q" type="search" autocomplete="off" placeholder="Try chickpeas or kale"></div></header>
-<main><p id="count" role="status"></p><ul>
+<input id="q" type="search" autocomplete="off" placeholder="Try chickpeas or kale">
+%filters%
+</div></header>
+<main><p id="count" role="status"></p><button id="clear" hidden>Clear search and filters</button><ul>
 %s
 </ul></main>
 <script>
 {
-  const q = document.getElementById('q'), count = document.getElementById('count');
+  const q = document.getElementById('q'), count = document.getElementById('count'), clear = document.getElementById('clear');
+  const chips = [...document.querySelectorAll('.chips button')];
   const plain = s => s.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
   const cards = [...document.querySelectorAll('li')].map(el => {
     const ingredients = JSON.parse(el.dataset.ingredients);
-    return {el, ingredients, name: plain(el.querySelector('h2').textContent), match: el.querySelector('.match')};
+    const tags = JSON.parse(el.dataset.tags);
+    return {el, ingredients, tags, tagText: plain(tags.join(' ')), name: plain(el.querySelector('h2').textContent), match: el.querySelector('.match')};
   });
   const search = () => {
     const words = plain(q.value).split(/[\\s,]+/).filter(Boolean);
+    // Tags in the same group widen the results; different groups narrow them.
+    const groups = {};
+    for (const b of chips) if (b.getAttribute('aria-pressed') === 'true') (groups[b.dataset.group] ??= []).push(b.textContent);
+    const picked = Object.values(groups);
     let shown = 0;
     for (const c of cards) {
-      const ok = words.every(w => c.name.includes(w) || c.ingredients.some(i => plain(i).includes(w)));
+      const ok = words.every(w => c.name.includes(w) || c.tagText.includes(w) || c.ingredients.some(i => plain(i).includes(w)))
+        && picked.every(g => g.some(t => c.tags.includes(t)));
       const hits = words.length ? c.ingredients.filter(i => words.some(w => plain(i).includes(w))) : [];
       c.el.hidden = !ok;
       c.match.hidden = !hits.length;
       c.match.textContent = 'Uses ' + hits.join('; ');
       shown += ok;
     }
-    count.textContent = shown ? shown + (shown === 1 ? ' recipe' : ' recipes') : 'No recipes match. Try fewer words.';
+    count.textContent = shown ? shown + (shown === 1 ? ' recipe' : ' recipes') : 'No recipes match. Try fewer words or filters.';
+    clear.hidden = !words.length && !picked.length;
+    const url = new URLSearchParams();
+    if (q.value.trim()) url.set('q', q.value.trim());
+    for (const t of picked.flat()) url.append('tag', t);
+    history.replaceState(null, '', url.size ? '?' + url : location.pathname);
   };
-  q.value = new URLSearchParams(location.search).get('q') || '';
+  const start = new URLSearchParams(location.search);
+  q.value = start.get('q') || '';
+  for (const b of chips) {
+    b.setAttribute('aria-pressed', start.getAll('tag').includes(b.textContent));
+    b.onclick = () => { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); search(); };
+  }
+  clear.onclick = () => { q.value = ''; for (const b of chips) b.setAttribute('aria-pressed', false); search(); q.focus(); };
   q.addEventListener('input', search);
-  addEventListener('pageshow', search);
   search();
 }
 </script></body></html>
@@ -69,13 +96,47 @@ def minutes(iso):
     return int(h) * 60 + int(m)
 
 
+# Order in which tags are listed. Tags not named here go after these, alphabetically.
+ORDER = {
+    "Season": ["Spring", "Summer", "Fall", "Winter", "Year-round"],
+    "Dish": ["Main", "Side", "Dessert"],
+    "Type": [],
+    "Time": ["Quick and easy", "Short prep", "An hour or less", "Weekend project"],
+}
+
+
+def tag_key(group, tag):
+    known = ORDER[group]
+    return (known.index(tag) if tag in known else len(known), tag)
+
+
+def read_tags(text, r):
+    """Season, Dish and Type are written on the page. Time is worked out from the recipe's times."""
+    tags = json.loads(re.search(r'<script type="application/json" id="tags">(.*?)</script>', text, re.S)[1])
+    total, prep = minutes(r["totalTime"]), minutes(r["prepTime"])
+    tags["Time"] = [
+        name
+        for name, applies in (
+            ("Quick and easy", total <= 30),
+            ("Short prep", prep <= 20),
+            ("An hour or less", total <= 60),
+            ("Weekend project", total > 90),
+        )
+        if applies
+    ]
+    return {g: sorted(tags.get(g, []), key=lambda t: tag_key(g, t)) for g in ORDER}
+
+
 def card(page):
-    r = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page.read_text(encoding="utf-8"), re.S)[1])
+    text = page.read_text(encoding="utf-8")
+    r = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', text, re.S)[1])
+    tags = read_tags(text, r)
+    flat = [t for group in tags.values() for t in group]
     e = html.escape
     folder = page.parent.name
     image = f"{folder}/{r['image'][0].rsplit('/', 1)[1]}"
-    return r["name"], (
-        f'<li data-ingredients="{e(json.dumps(r["recipeIngredient"], ensure_ascii=False))}"><a href="{folder}/">'
+    return r["name"], tags, (
+        f'<li data-tags="{e(json.dumps(flat, ensure_ascii=False))}" data-ingredients="{e(json.dumps(r["recipeIngredient"], ensure_ascii=False))}"><a href="{folder}/">'
         f'<img src="{image}" alt="" width="1200" height="1200" loading="lazy"><h2>{e(r["name"])}</h2>'
         f'<p>{minutes(r["totalTime"])} minutes, {e(r["recipeYield"])}</p><p class="match" hidden></p></a></li>'
     )
@@ -90,8 +151,8 @@ def fill(text, marker, content):
 
 
 def add_navigation(pages):
-    """pages is a sorted list of (name, path). Previous and next wrap around."""
-    for i, (_, page) in enumerate(pages):
+    """pages is a sorted list of (name, tags, path). Previous and next wrap around."""
+    for i, (_, tags, page) in enumerate(pages):
         text = page.read_text(encoding="utf-8")
         sections = "".join(
             f'<a href="#{s}">{s.capitalize()}</a>' for s in ("ingredients", "steps", "nutrition") if f'id="{s}"' in text
@@ -103,7 +164,7 @@ def add_navigation(pages):
         if len(pages) > 1:
             neighbors.append(("Next recipe", pages[(i + 1) % len(pages)]))
         links = "".join(
-            f'<a href="../{p.parent.name}/"><span>{label}</span>{html.escape(name)}</a>' for label, (name, p) in neighbors
+            f'<a href="../{p.parent.name}/"><span>{label}</span>{html.escape(name)}</a>' for label, (name, _, p) in neighbors
         )
         more = (
             '<footer class="more"><div>'
@@ -111,10 +172,28 @@ def add_navigation(pages):
             + '<form action="../" role="search"><label for="find">Find another recipe</label>'
             '<div><input id="find" name="q" type="search" placeholder="Name or ingredient"><button>Search</button></div></form></div></footer>'
         )
-        page.write_text(fill(fill(text, "bar", bar), "more", more), encoding="utf-8")
+        chips = "".join(
+            f'<a href="../?tag={quote_plus(t)}">{html.escape(t)}</a>' for group in tags.values() for t in group
+        )
+        for marker, content in (("bar", bar), ("more", more), ("tags", f'<nav class="tags" aria-label="Tags">{chips}</nav>')):
+            text = fill(text, marker, content)
+        page.write_text(text, encoding="utf-8")
 
 
-entries = sorted((*card(p), p) for p in ROOT.glob("*/index.html"))
-(ROOT / "index.html").write_text(TEMPLATE.replace("%s", "\n".join(c for _, c, _ in entries)), encoding="utf-8")
-add_navigation([(name, p) for name, _, p in entries])
+def filters(entries):
+    rows = []
+    for group in ORDER:
+        used = sorted({t for _, tags, _, _ in entries for t in tags[group]}, key=lambda t: tag_key(group, t))
+        buttons = "".join(
+            f'<button type="button" data-group="{group}" aria-pressed="false">{html.escape(t)}</button>' for t in used
+        )
+        if used:
+            rows.append(f'<div class="group" role="group" aria-label="{group}"><b>{group}</b><div class="chips">{buttons}</div></div>')
+    return "\n".join(rows)
+
+
+entries = sorted(((*card(p), p) for p in ROOT.glob("*/index.html")), key=lambda x: x[0])
+index = TEMPLATE.replace("%s", "\n".join(c for _, _, c, _ in entries)).replace("%filters%", filters(entries))
+(ROOT / "index.html").write_text(index, encoding="utf-8")
+add_navigation([(name, tags, p) for name, tags, _, p in entries])
 print(f"{len(entries)} recipes indexed")

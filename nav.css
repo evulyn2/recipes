@@ -17,3 +17,7 @@ html{scroll-padding-top:64px}
 .more button{margin:0;min-height:48px}
 .more a:focus-visible,.more input:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 @media(max-width:400px){.bar a{padding:0 7px;font-size:15px}}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.tags a{display:flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--ink);border-radius:22px;color:inherit;font-weight:600;font-size:16px;text-decoration:none}
+.tags a:hover{background:var(--ink);color:var(--bg)}
+.tags a:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
