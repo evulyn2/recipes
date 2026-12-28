@@ -1,3 +1,52 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Dinner recipes</title><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
-<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#ffa928,#8a3c08);color:light-dark(#2a1712,#fbeee2);font:18px/1.5 system-ui,sans-serif}main{max-width:640px;margin:auto;padding:40px 20px}h1{font-size:40px;margin:0 0 20px}a{color:inherit;font-weight:600}</style></head>
-<body><main><h1>Dinner recipes</h1><p><a href="harissa-chickpeas/">Harissa Chickpeas and Squash with Lemon Tahini</a><br>50 minutes, serves 4</p></main></body></html>
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Dinner recipes</title>
+<meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@700&family=Figtree:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1c1210);--ink:light-dark(#2a1712,#fbeee2);--hero:light-dark(#ffa928,#8a3c08)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Figtree,system-ui,sans-serif}
+header{background:var(--hero)}
+header div,main{max-width:1160px;margin:auto;padding:clamp(24px,4vw,44px) max(5vw,16px)}
+h1,h2{font-family:Gabarito,system-ui,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(36px,5vw,52px)}h2{font-size:23px;margin-top:12px}
+label{display:block;margin:18px 0 6px;font-weight:600}
+input{width:100%;max-width:560px;min-height:50px;padding:0 16px;border:2px solid var(--ink);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+input:focus-visible,a:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+ul{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:32px 24px}
+li a{display:block;color:inherit;text-decoration:none;border-radius:14px}li a:hover h2{text-decoration:underline}
+img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:14px}
+p{margin:4px 0 0}[hidden]{display:none}
+</style></head>
+<body><header><div><h1>Dinner recipes</h1>
+<label for="q">Search by name or ingredient</label>
+<input id="q" type="search" autocomplete="off" placeholder="Try chickpeas or kale"></div></header>
+<main><p id="count" role="status"></p><ul>
+<li data-ingredients="[&quot;1 medium butternut squash (about 2 pounds), peeled and cut into 3/4-inch cubes&quot;, &quot;1 large red onion, cut into 3/4-inch wedges&quot;, &quot;2 (15-ounce) cans chickpeas, drained, rinsed and patted dry&quot;, &quot;3 tablespoons harissa paste&quot;, &quot;4 tablespoons olive oil, divided&quot;, &quot;1 teaspoon ground cumin&quot;, &quot;1 1/2 teaspoons kosher salt, divided&quot;, &quot;1 bunch lacinato kale (about 8 ounces), stemmed and roughly chopped&quot;, &quot;2 cups vegetable broth&quot;, &quot;1 1/2 cups pearl couscous&quot;, &quot;1/3 cup tahini&quot;, &quot;1 large lemon&quot;, &quot;1 small garlic clove, finely grated&quot;, &quot;1/3 cup roasted pistachios, chopped&quot;, &quot;1/2 cup parsley leaves, chopped&quot;]"><a href="harissa-chickpeas/"><img src="harissa-chickpeas/photo-square.jpg" alt="" width="1200" height="1200" loading="lazy"><h2>Harissa Chickpeas and Squash with Lemon Tahini</h2><p>50 minutes, 4 servings</p><p class="match" hidden></p></a></li>
+</ul></main>
+<script>
+{
+  const q = document.getElementById('q'), count = document.getElementById('count');
+  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const cards = [...document.querySelectorAll('li')].map(el => {
+    const ingredients = JSON.parse(el.dataset.ingredients);
+    return {el, ingredients, name: plain(el.querySelector('h2').textContent), match: el.querySelector('.match')};
+  });
+  const search = () => {
+    const words = plain(q.value).split(/[\s,]+/).filter(Boolean);
+    let shown = 0;
+    for (const c of cards) {
+      const ok = words.every(w => c.name.includes(w) || c.ingredients.some(i => plain(i).includes(w)));
+      const hits = words.length ? c.ingredients.filter(i => words.some(w => plain(i).includes(w))) : [];
+      c.el.hidden = !ok;
+      c.match.hidden = !hits.length;
+      c.match.textContent = 'Uses ' + hits.join('; ');
+      shown += ok;
+    }
+    count.textContent = shown ? shown + (shown === 1 ? ' recipe' : ' recipes') : 'No recipes match. Try fewer words.';
+  };
+  q.addEventListener('input', search);
+  addEventListener('pageshow', search);
+  search();
+}
+</script></body></html>
