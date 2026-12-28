@@ -1,4 +1,4 @@
-# Dinner recipes
+# Recipes
 
 Recipe pages with schema.org and hRecipe markup, made to import into AnyList.
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 TEMPLATE = """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Dinner recipes</title>
+<html lang="en"><head><meta charset="utf-8"><title>Recipes</title>
 <meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@700&family=Figtree:wght@400;600&display=swap">
 <style>
@@ -36,7 +36,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
 #clear{margin-top:12px;border-radius:10px}
 [hidden]{display:none}
 </style></head>
-<body><header><div><h1>Dinner recipes</h1>
+<body><header><div><h1>Recipes</h1>
 <label for="q">Search by name or ingredient</label>
 <input id="q" type="search" autocomplete="off" placeholder="Try chickpeas or kale">
 %filters%
@@ -91,6 +91,14 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
 """
 
 
+def duration(total):
+    """90 becomes "1 hr 30 min". Up to an hour is written in minutes."""
+    if total <= 60:
+        return f"{total} minute" + ("" if total == 1 else "s")
+    h, m = divmod(total, 60)
+    return f"{h} hr" + (f" {m} min" if m else "")
+
+
 def minutes(iso):
     h, m = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?", iso).groups(default="0")
     return int(h) * 60 + int(m)
@@ -99,7 +107,7 @@ def minutes(iso):
 # Order in which tags are listed. Tags not named here go after these, alphabetically.
 ORDER = {
     "Season": ["Spring", "Summer", "Fall", "Winter", "Year-round"],
-    "Dish": ["Main", "Side", "Dessert"],
+    "Dish": ["Main", "Side", "Sauce", "Breakfast", "Dessert", "For the dog"],
     "Type": [],
     "Time": ["Quick and easy", "Short prep", "An hour or less", "Weekend project"],
 }
@@ -111,26 +119,30 @@ def tag_key(group, tag):
 
 
 def read_tags(text, r):
-    """Season, Dish and Type are written on the page. Time is worked out from the recipe's times."""
+    """Season, Dish and Type are written on the page. Time is worked out from the recipe's times.
+
+    Wait is optional: unattended cooling or chilling that totalTime leaves out, such as "overnight chilling".
+    """
     tags = json.loads(re.search(r'<script type="application/json" id="tags">(.*?)</script>', text, re.S)[1])
     total, prep = minutes(r["totalTime"]), minutes(r["prepTime"])
+    wait = tags.get("Wait", "")
     tags["Time"] = [
         name
         for name, applies in (
-            ("Quick and easy", total <= 30),
+            ("Quick and easy", total <= 30 and not wait),
             ("Short prep", prep <= 20),
-            ("An hour or less", total <= 60),
-            ("Weekend project", total > 90),
+            ("An hour or less", total <= 60 and not wait),
+            ("Weekend project", total > 90 or "overnight" in wait),
         )
         if applies
     ]
-    return {g: sorted(tags.get(g, []), key=lambda t: tag_key(g, t)) for g in ORDER}
+    return {g: sorted(tags.get(g, []), key=lambda t: tag_key(g, t)) for g in ORDER}, wait
 
 
 def card(page):
     text = page.read_text(encoding="utf-8")
     r = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', text, re.S)[1])
-    tags = read_tags(text, r)
+    tags, wait = read_tags(text, r)
     flat = [t for group in tags.values() for t in group]
     e = html.escape
     folder = page.parent.name
@@ -138,7 +150,7 @@ def card(page):
     return r["name"], tags, (
         f'<li data-tags="{e(json.dumps(flat, ensure_ascii=False))}" data-ingredients="{e(json.dumps(r["recipeIngredient"], ensure_ascii=False))}"><a href="{folder}/">'
         f'<img src="{image}" alt="" width="1200" height="1200" loading="lazy"><h2>{e(r["name"])}</h2>'
-        f'<p>{minutes(r["totalTime"])} minutes, {e(r["recipeYield"])}</p><p class="match" hidden></p></a></li>'
+        f'<p>{duration(minutes(r["totalTime"]))}{e(f" plus {wait}" if wait else "")}, {e(r["recipeYield"])}</p><p class="match" hidden></p></a></li>'
     )
 
 
